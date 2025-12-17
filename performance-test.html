@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>lozad.js 性能监控测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .performance-panel {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .metric {
+            background: #34495e;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+        }
+        .metric-value {
+            font-size: 2em;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 10px 20px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        button.stop {
+            background: #e74c3c;
+        }
+        button.stop:hover {
+            background: #c0392b;
+        }
+        .images-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .image-item {
+            background: #ecf0f1;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        .lozad {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .lozad[data-loaded="true"] {
+            opacity: 1;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            background: #e8f4f8;
+            border-radius: 5px;
+            color: #2980b9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>lozad.js 性能监控测试</h1>
+        
+        <div class="performance-panel">
+            <h2>实时性能监控</h2>
+            <div class="metrics">
+                <div class="metric">
+                    <div class="metric-label">FPS (帧率)</div>
+                    <div class="metric-value" id="fps">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">内存使用 (MB)</div>
+                    <div class="metric-value" id="memory">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">批量队列大小</div>
+                    <div class="metric-value" id="queueSize">0</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">已加载元素</div>
+                    <div class="metric-value" id="loadedElements">0</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button id="startMonitoring">开始性能监控</button>
+            <button id="stopMonitoring" class="stop">停止性能监控</button>
+            <button id="addImages">添加100张图片</button>
+            <button id="cleanup">清理已加载元素</button>
+            <button id="destroy">销毁实例</button>
+        </div>
+        
+        <div class="status" id="status">准备就绪</div>
+        
+        <div class="images-container" id="imagesContainer"></div>
+    </div>
+
+    <script type="module">
+        // 导入 lozad 模块
+        import lozad from './src/lozad.js';
+        
+        // 初始化 lozad 实例
+        const observer = lozad('.lozad', {
+            rootMargin: '100px',
+            threshold: 0.1,
+            enableAutoReload: true,
+            batchSize: 10
+        });
+        
+        observer.observe();
+        
+        // 控制按钮事件
+        document.getElementById('startMonitoring').addEventListener('click', () => {
+            observer.startPerformanceMonitoring();
+            document.getElementById('status').textContent = '性能监控已开始';
+        });
+        
+        document.getElementById('stopMonitoring').addEventListener('click', () => {
+            observer.stopPerformanceMonitoring();
+            document.getElementById('status').textContent = '性能监控已停止';
+        });
+        
+        document.getElementById('addImages').addEventListener('click', () => {
+            addImages(100);
+            observer.observe(); // 重新观察新添加的元素
+            document.getElementById('status').textContent = '已添加100张图片';
+        });
+        
+        document.getElementById('cleanup').addEventListener('click', () => {
+            observer.cleanupLoadedElements();
+            document.getElementById('status').textContent = '已清理已加载元素的事件监听器';
+        });
+        
+        document.getElementById('destroy').addEventListener('click', () => {
+            observer.destroy();
+            document.getElementById('status').textContent = '实例已销毁';
+        });
+        
+        // 添加图片的函数
+        function addImages(count) {
+            const container = document.getElementById('imagesContainer');
+            for (let i = 0; i < count; i++) {
+                const div = document.createElement('div');
+                div.className = 'image-item';
+                const img = document.createElement('img');
+                img.className = 'lozad';
+                img.setAttribute('data-src', `https://picsum.photos/200/200?random=${Date.now() + i}`);
+                img.alt = `图片 ${i + 1}`;
+                div.appendChild(img);
+                container.appendChild(div);
+            }
+        }
+        
+        // 初始化添加一些图片
+        addImages(50);
+        
+        // 定期更新性能指标显示
+        function updateMetrics() {
+            const metrics = observer.getPerformanceMetrics();
+            document.getElementById('fps').textContent = metrics.fps;
+            document.getElementById('memory').textContent = metrics.memory;
+            document.getElementById('queueSize').textContent = metrics.batchQueueSize;
+            document.getElementById('loadedElements').textContent = metrics.loadedElementsCount;
+            
+            requestAnimationFrame(updateMetrics);
+        }
+        
+        // 开始更新指标显示
+        updateMetrics();
+        
+        // 自动开始性能监控
+        observer.startPerformanceMonitoring();
+    </script>
+</body>
+</html>
