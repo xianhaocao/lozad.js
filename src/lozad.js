@@ -6,18 +6,28 @@
 const isIE = typeof document !== 'undefined' && document.documentMode
 
 /**
- *
- * @param {string} type
- *
+ * Check if browser supports a specific feature
+ * @param {string} type - Feature to check
+ * @returns {boolean}
  */
 const support = type => window && window[type]
 
 const validAttribute = ['data-iesrc', 'data-alt', 'data-src', 'data-srcset', 'data-background-image', 'data-toggle-class']
 
+// Performance monitoring data
+let performanceData = {
+  fps: 0,
+  memory: 0,
+  lastFrameTime: performance.now(),
+  frameCount: 0,
+  fpsStartTime: performance.now()
+}
+
 const defaultConfig = {
   rootMargin: '0px',
   threshold: 0,
   enableAutoReload: false,
+  batchSize: 10, // 批量处理大小
   load(element) {
     if (element.nodeName.toLowerCase() === 'picture') {
       let img = element.querySelector('img')
@@ -105,24 +115,92 @@ function preLoad(element) {
 
 const isLoaded = element => element.getAttribute('data-loaded') === 'true'
 
-const onIntersection = (load, loaded) => (entries, observer) => {
+// Performance monitoring function
+function updatePerformanceMetrics() {
+  const now = performance.now()
+  performanceData.frameCount++
+  
+  // Calculate FPS every second
+  if (now - performanceData.fpsStartTime >= 1000) {
+    performanceData.fps = Math.round((performanceData.frameCount * 1000) / (now - performanceData.fpsStartTime))
+    performanceData.frameCount = 0
+    performanceData.fpsStartTime = now
+  }
+  
+  // Calculate memory usage (if supported)
+  if (support('performance') && performance.memory) {
+    performanceData.memory = Math.round(performance.memory.usedJSHeapSize / 1048576) // Convert to MB
+  }
+}
+
+// Batch processing with requestAnimationFrame
+function createBatchProcessor(processor, batchSize = 10) {
+  let queue = []
+  let isProcessing = false
+  let rafId = null
+
+  const processBatch = () => {
+    if (queue.length === 0) {
+      isProcessing = false
+      return
+    }
+
+    // Process batch
+    const batch = queue.splice(0, batchSize)
+    batch.forEach(processor)
+    
+    // Continue processing next batch
+    rafId = requestAnimationFrame(() => {
+      updatePerformanceMetrics()
+      processBatch()
+    })
+  }
+
+  return {
+    add(item) {
+      queue.push(item)
+      if (!isProcessing) {
+        isProcessing = true
+        rafId = requestAnimationFrame(() => {
+          updatePerformanceMetrics()
+          processBatch()
+        })
+      }
+    },
+    clear() {
+      queue = []
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+      }
+      isProcessing = false
+    },
+    getQueueSize() {
+      return queue.length
+    }
+  }
+}
+
+const onIntersection = (load, loaded, batchProcessor) => (entries, observer) => {
   entries.forEach(entry => {
     if (entry.intersectionRatio > 0 || entry.isIntersecting) {
       observer.unobserve(entry.target)
 
       if (!isLoaded(entry.target)) {
-        load(entry.target)
-        markAsLoaded(entry.target)
-        loaded(entry.target)
+        batchProcessor.add(() => {
+          load(entry.target)
+          markAsLoaded(entry.target)
+          loaded(entry.target)
+        })
       }
     }
   })
 }
 
-const onMutation = load => entries => {
+const onMutation = (load, batchProcessor) => entries => {
   entries.forEach(entry => {
     if (isLoaded(entry.target) && entry.type === 'attributes' && validAttribute.indexOf(entry.attributeName) > -1) {
-      load(entry.target)
+      batchProcessor.add(() => load(entry.target))
     }
   })
 }
@@ -140,11 +218,16 @@ const getElements = (selector, root = document) => {
 }
 
 export default function (selector = '.lozad', options = {}) {
-  const {root, rootMargin, threshold, enableAutoReload, load, loaded} = Object.assign({}, defaultConfig, options)
+  const config = Object.assign({}, defaultConfig, options)
+  const {root, rootMargin, threshold, enableAutoReload, load, loaded, batchSize} = config
+  
   let observer
   let mutationObserver
+  let batchProcessor = createBatchProcessor(fn => fn(), batchSize)
+  let loadedElements = new Set()
+  
   if (support('IntersectionObserver')) {
-    observer = new IntersectionObserver(onIntersection(load, loaded), {
+    observer = new IntersectionObserver(onIntersection(load, loaded, batchProcessor), {
       root,
       rootMargin,
       threshold
@@ -152,7 +235,7 @@ export default function (selector = '.lozad', options = {}) {
   }
 
   if (support('MutationObserver') && enableAutoReload) {
-    mutationObserver = new MutationObserver(onMutation(load, loaded))
+    mutationObserver = new MutationObserver(onMutation(load, batchProcessor))
   }
 
   const elements = getElements(selector, root)
@@ -165,22 +248,26 @@ export default function (selector = '.lozad', options = {}) {
       const elements = getElements(selector, root)
 
       for (let i = 0; i < elements.length; i++) {
-        if (isLoaded(elements[i])) {
+        const element = elements[i]
+        
+        if (isLoaded(element)) {
           continue
         }
 
         if (observer) {
           if (mutationObserver && enableAutoReload) {
-            mutationObserver.observe(elements[i], {subtree: true, attributes: true, attributeFilter: validAttribute})
+            mutationObserver.observe(element, {subtree: true, attributes: true, attributeFilter: validAttribute})
           }
 
-          observer.observe(elements[i])
+          observer.observe(element)
           continue
         }
 
-        load(elements[i])
-        markAsLoaded(elements[i])
-        loaded(elements[i])
+        batchProcessor.add(() => {
+          load(element)
+          markAsLoaded(element)
+          loaded(element)
+        })
       }
     },
     triggerLoad(element) {
@@ -188,11 +275,77 @@ export default function (selector = '.lozad', options = {}) {
         return
       }
 
-      load(element)
-      markAsLoaded(element)
-      loaded(element)
+      batchProcessor.add(() => {
+        load(element)
+        markAsLoaded(element)
+        loaded(element)
+      })
+    },
+    // 自动清理已加载元素的事件监听器
+    cleanupLoadedElements() {
+      const elements = getElements(selector, root)
+      
+      elements.forEach(element => {
+        if (isLoaded(element) && !loadedElements.has(element)) {
+          if (mutationObserver) {
+            try {
+              mutationObserver.unobserve(element)
+            } catch (e) {
+              // Element might already be unobserved
+            }
+          }
+          if (observer) {
+            try {
+              observer.unobserve(element)
+            } catch (e) {
+              // Element might already be unobserved
+            }
+          }
+          loadedElements.add(element)
+        }
+      })
+    },
+    // 性能监控接口
+    getPerformanceMetrics() {
+      return {
+        fps: performanceData.fps,
+        memory: performanceData.memory,
+        batchQueueSize: batchProcessor.getQueueSize(),
+        loadedElementsCount: loadedElements.size
+      }
+    },
+    // 开始性能监控
+    startPerformanceMonitoring() {
+      const monitor = () => {
+        updatePerformanceMetrics()
+        this.performanceMonitorId = requestAnimationFrame(monitor)
+      }
+      this.performanceMonitorId = requestAnimationFrame(monitor)
+    },
+    // 停止性能监控
+    stopPerformanceMonitoring() {
+      if (this.performanceMonitorId) {
+        cancelAnimationFrame(this.performanceMonitorId)
+        this.performanceMonitorId = null
+      }
+    },
+    // 清理所有资源
+    destroy() {
+      this.stopPerformanceMonitoring()
+      batchProcessor.clear()
+      
+      if (observer) {
+        observer.disconnect()
+      }
+      
+      if (mutationObserver) {
+        mutationObserver.disconnect()
+      }
+      
+      loadedElements.clear()
     },
     observer,
-    mutationObserver
+    mutationObserver,
+    batchProcessor
   }
 }
