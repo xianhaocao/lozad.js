@@ -267,6 +267,141 @@ Change a device pixel ratio with devtools and check the console to see which ima
       </article>
     </div>
 
+    <!-- Configuration Panel Styles -->
+    <style>
+      #config-panel {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 1000;
+        min-width: 300px;
+        font-family: Arial, sans-serif;
+      }
+      
+      #config-panel h3 {
+        margin-top: 0;
+        color: #333;
+      }
+      
+      .config-group {
+        margin-bottom: 15px;
+      }
+      
+      .config-group label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: bold;
+        color: #555;
+      }
+      
+      .config-group input[type="range"] {
+        width: 100%;
+        margin-bottom: 5px;
+      }
+      
+      .config-group input[type="number"] {
+        width: 100%;
+        padding: 5px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+      }
+      
+      .preset-buttons {
+        display: flex;
+        gap: 5px;
+        margin-bottom: 10px;
+      }
+      
+      .preset-buttons button {
+        flex: 1;
+        padding: 8px;
+        border: 1px solid #ddd;
+        background: #f8f8f8;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      
+      .preset-buttons button.active {
+        background: #007bff;
+        color: white;
+        border-color: #007bff;
+      }
+      
+      #threshold-value {
+        font-weight: bold;
+        color: #007bff;
+      }
+      
+      #apply-config {
+        width: 100%;
+        padding: 10px;
+        background: #28a745;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 16px;
+      }
+      
+      #info {
+        margin-top: 15px;
+        padding: 10px;
+        background: #e9ecef;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+    </style>
+    
+    <!-- Configuration Panel -->
+    <div id="config-panel">
+      <h3>懒加载配置</h3>
+      
+      <div class="config-group">
+        <label for="threshold-slider">阈值: <span id="threshold-value">0.1</span></label>
+        <input type="range" id="threshold-slider" min="0" max="1" step="0.05" value="0.1">
+        <input type="number" id="threshold-input" min="0" max="1" step="0.05" value="0.1">
+      </div>
+      
+      <div class="config-group">
+        <label>设备预设:</label>
+        <div class="preset-buttons">
+          <button data-preset="mobile">手机 (0.1)</button>
+          <button data-preset="tablet">平板 (0.2)</button>
+          <button data-preset="desktop">桌面 (0.25)</button>
+        </div>
+      </div>
+      
+      <div class="config-group">
+        <label>网络类型:</label>
+        <div class="preset-buttons">
+          <button data-network="slow">慢速 (0.0)</button>
+          <button data-network="fast">快速 (0.3)</button>
+        </div>
+      </div>
+      
+      <div class="config-group">
+        <label>资源类型:</label>
+        <div class="preset-buttons">
+          <button data-resource="image">图片 (0.1)</button>
+          <button data-resource="video">视频 (0.2)</button>
+          <button data-resource="background">背景 (0.15)</button>
+        </div>
+      </div>
+      
+      <button id="apply-config">应用配置</button>
+      
+      <div id="info">
+        <strong>当前状态:</strong><br>
+        设备类型: <span id="current-device">桌面</span><br>
+        网络类型: <span id="current-network">快速</span><br>
+        当前阈值: <span id="current-threshold">0.1</span>
+      </div>
+    </div>
+
     <!-- polyfill for Object.assign & IntersectionObserver-->
     <script crossorigin="anonymous"
         src="https://polyfill.io/v3/polyfill.min.js?flags=gated&features=Object.assign%2CIntersectionObserver"></script>
@@ -315,6 +450,121 @@ Change a device pixel ratio with devtools and check the console to see which ima
     observer.observe()
     pictureObserver.observe()
     backgroundObserver.observe()
+
+    // Configuration Panel Interaction
+    const thresholdSlider = document.getElementById('threshold-slider')
+    const thresholdInput = document.getElementById('threshold-input')
+    const thresholdValue = document.getElementById('threshold-value')
+    const applyButton = document.getElementById('apply-config')
+    const currentDevice = document.getElementById('current-device')
+    const currentNetwork = document.getElementById('current-network')
+    const currentThreshold = document.getElementById('current-threshold')
+    
+    // Update threshold display
+    function updateThreshold(value) {
+      thresholdSlider.value = value
+      thresholdInput.value = value
+      thresholdValue.textContent = value
+      currentThreshold.textContent = value
+    }
+    
+    // Slider change event
+    thresholdSlider.addEventListener('input', function(e) {
+      updateThreshold(e.target.value)
+    })
+    
+    // Input change event
+    thresholdInput.addEventListener('input', function(e) {
+      let value = parseFloat(e.target.value)
+      if (value < 0) value = 0
+      if (value > 1) value = 1
+      updateThreshold(value)
+    })
+    
+    // Device preset buttons
+    document.querySelectorAll('[data-preset]').forEach(button => {
+      button.addEventListener('click', function() {
+        const preset = this.getAttribute('data-preset')
+        const presetValues = { mobile: 0.1, tablet: 0.2, desktop: 0.25 }
+        updateThreshold(presetValues[preset])
+        
+        // Update active button
+        document.querySelectorAll('[data-preset]').forEach(btn => btn.classList.remove('active'))
+        this.classList.add('active')
+        currentDevice.textContent = preset === 'mobile' ? '手机' : preset === 'tablet' ? '平板' : '桌面'
+      })
+    })
+    
+    // Network type buttons
+    document.querySelectorAll('[data-network]').forEach(button => {
+      button.addEventListener('click', function() {
+        const network = this.getAttribute('data-network')
+        const networkValues = { slow: 0.0, fast: 0.3 }
+        updateThreshold(networkValues[network])
+        
+        // Update active button
+        document.querySelectorAll('[data-network]').forEach(btn => btn.classList.remove('active'))
+        this.classList.add('active')
+        currentNetwork.textContent = network === 'slow' ? '慢速' : '快速'
+      })
+    })
+    
+    // Resource type buttons
+    document.querySelectorAll('[data-resource]').forEach(button => {
+      button.addEventListener('click', function() {
+        const resource = this.getAttribute('data-resource')
+        const resourceValues = { image: 0.1, video: 0.2, background: 0.15 }
+        updateThreshold(resourceValues[resource])
+        
+        // Update active button
+        document.querySelectorAll('[data-resource]').forEach(btn => btn.classList.remove('active'))
+        this.classList.add('active')
+      })
+    })
+    
+    // Apply configuration
+    applyButton.addEventListener('click', function() {
+      const currentValue = parseFloat(thresholdSlider.value)
+      
+      // Re-initialize observers with new threshold
+      observer = lozad('.lozad', {
+        threshold: currentValue,
+        enableAutoReload: true,
+        load: function(el) {
+            el.src = el.getAttribute("data-src");
+            el.onload = function() {
+                toastr["success"](el.localName.toUpperCase() + " " + el.getAttribute("data-index") + " lazy loaded.")
+            }
+        }
+      })
+      
+      pictureObserver = lozad('.lozad-picture', { threshold: currentValue })
+      backgroundObserver = lozad('.lozad-background', { threshold: currentValue })
+      
+      // Re-observe elements
+      observer.observe()
+      pictureObserver.observe()
+      backgroundObserver.observe()
+      
+      toastr["success"]("配置已应用！阈值设置为 " + currentValue)
+    })
+    
+    // Initialize current state
+    const detectDevice = () => {
+      const width = window.innerWidth
+      if (width < 768) return '手机'
+      if (width < 1024) return '平板'
+      return '桌面'
+    }
+    
+    const detectNetwork = () => {
+      if (!navigator || !navigator.connection) return '快速'
+      const effectiveType = navigator.connection.effectiveType || '4g'
+      return ['slow-2g', '2g'].includes(effectiveType) ? '慢速' : '快速'
+    }
+    
+    currentDevice.textContent = detectDevice()
+    currentNetwork.textContent = detectNetwork()
 
     </script>
     <!-- Global site tag (gtag.js) - Google Analytics -->

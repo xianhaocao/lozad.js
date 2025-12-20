@@ -1,5 +1,4 @@
 import babel from 'rollup-plugin-babel';
-import filesize from 'rollup-plugin-filesize';
 import { uglify } from 'rollup-plugin-uglify';
 import license from 'rollup-plugin-license';
 import pkg from './package.json';
@@ -33,8 +32,7 @@ export default [
           ],
           'stage-0'
         ]
-      }),
-      filesize()
+      })
     ]
   },
   {
@@ -69,8 +67,7 @@ export default [
         output: {
           comments: true
         }
-      }),
-      filesize()
+      })
     ]
   },
 
@@ -94,8 +91,7 @@ export default [
           '<%= pkg.homepage ? "* " + pkg.homepage + "\\n" : "" %>' +
           '* Copyright (c) <%= moment().format("YYYY") %> <%= pkg.author.name %>;' +
           ' Licensed <%= _.map(pkg.licenses, "type").join(", ") %> */\n\n'
-      }),
-      filesize()
+      })
     ]
   }
 ];
