@@ -139,16 +139,63 @@ const getElements = (selector, root = document) => {
   return root.querySelectorAll(selector)
 }
 
+// 检测网络类型
+const getNetworkType = () => {
+  if (!navigator || !navigator.connection) return 'fast'
+  const effectiveType = navigator.connection.effectiveType || '4g'
+  return ['slow-2g', '2g'].includes(effectiveType) ? 'slow' : 'fast'
+}
+
+// 检测设备类型
+const getDeviceType = () => {
+  const width = window.innerWidth
+  if (width < 768) return 'mobile'
+  if (width < 1024) return 'tablet'
+  return 'desktop'
+}
+
 export default function (selector = '.lozad', options = {}) {
-  const {root, rootMargin, threshold, enableAutoReload, load, loaded} = Object.assign({}, defaultConfig, options)
+  const {root, rootMargin, threshold, enableAutoReload, load, loaded, deviceThresholds, networkThresholds, resourceTypeThresholds} = Object.assign({}, defaultConfig, {
+    deviceThresholds: { mobile: 0.1, tablet: 0.2, desktop: 0.25 },
+    networkThresholds: { slow: 0.0, fast: 0.3 },
+    resourceTypeThresholds: {}
+  }, options)
+  
+  // 确定默认阈值
+  let defaultThreshold = threshold
+  
+  // 应用设备预设
+  const deviceType = getDeviceType()
+  if (deviceThresholds[deviceType] !== undefined) {
+    defaultThreshold = deviceThresholds[deviceType]
+  }
+  
+  // 应用网络类型调整
+  const networkType = getNetworkType()
+  if (networkThresholds[networkType] !== undefined) {
+    defaultThreshold = networkThresholds[networkType]
+  }
+
   let observer
   let mutationObserver
+  
+  // 为不同阈值创建不同的观察者
+  const observers = new Map()
+  
+  const createObserver = (obsThreshold) => {
+    if (!observers.has(obsThreshold)) {
+      const newObserver = new IntersectionObserver(onIntersection(load, loaded), {
+        root,
+        rootMargin,
+        threshold: obsThreshold
+      })
+      observers.set(obsThreshold, newObserver)
+    }
+    return observers.get(obsThreshold)
+  }
+  
   if (support('IntersectionObserver')) {
-    observer = new IntersectionObserver(onIntersection(load, loaded), {
-      root,
-      rootMargin,
-      threshold
-    })
+    observer = createObserver(defaultThreshold)
   }
 
   if (support('MutationObserver') && enableAutoReload) {
@@ -169,12 +216,28 @@ export default function (selector = '.lozad', options = {}) {
           continue
         }
 
-        if (observer) {
+        // 确定元素的具体阈值
+        let elementThreshold = defaultThreshold
+        
+        // 检查元素属性中的阈值
+        if (elements[i].getAttribute('data-threshold')) {
+          elementThreshold = parseFloat(elements[i].getAttribute('data-threshold'))
+        }
+        
+        // 检查资源类型阈值
+        const resourceType = elements[i].getAttribute('data-resource-type')
+        if (resourceType && resourceTypeThresholds[resourceType]) {
+          elementThreshold = resourceTypeThresholds[resourceType]
+        }
+
+        if (support('IntersectionObserver')) {
+          const currentObserver = createObserver(elementThreshold)
+          
           if (mutationObserver && enableAutoReload) {
             mutationObserver.observe(elements[i], {subtree: true, attributes: true, attributeFilter: validAttribute})
           }
 
-          observer.observe(elements[i])
+          currentObserver.observe(elements[i])
           continue
         }
 
@@ -193,6 +256,9 @@ export default function (selector = '.lozad', options = {}) {
       loaded(element)
     },
     observer,
-    mutationObserver
+    observers,
+    mutationObserver,
+    getNetworkType,
+    getDeviceType
   }
 }
