@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lozad.js - Threshold Control Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 40px 0;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .config-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            margin-bottom: 40px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .config-section {
+            margin-bottom: 30px;
+        }
+
+        .config-section:last-child {
+            margin-bottom: 0;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #34495e;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 8px;
+            border-radius: 5px;
+            background: #ddd;
+            outline: none;
+            margin-bottom: 10px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3498db;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: #2980b9;
+        }
+
+        .threshold-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #3498db;
+        }
+
+        .preset-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            background: #3498db;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+
+        .btn.active {
+            background: #27ae60;
+        }
+
+        .btn.secondary {
+            background: #95a5a6;
+        }
+
+        .btn.secondary:hover {
+            background: #7f8c8d;
+        }
+
+        .resource-types {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .resource-type {
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 2px solid #e9ecef;
+        }
+
+        .resource-type h3 {
+            margin-bottom: 15px;
+            color: #495057;
+        }
+
+        .demo-area {
+            background: white;
+            border-radius: 10px;
+            padding: 40px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .demo-item {
+            height: 300px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            opacity: 0.3;
+            transition: opacity 0.3s;
+        }
+
+        .demo-item.loaded {
+            opacity: 1;
+        }
+
+        .info-panel {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+
+        .info-panel h3 {
+            margin-bottom: 10px;
+            color: #1976d2;
+        }
+
+        .info-panel ul {
+            list-style-position: inside;
+        }
+
+        .info-panel li {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎯 Lozad.js - Threshold Control Demo</h1>
+            <p>Dynamic lazy loading threshold configuration based on viewport, device, and network conditions</p>
+        </header>
+
+        <div class="config-panel">
+            <div class="config-section">
+                <h2>🎛️ Threshold Configuration</h2>
+                <div class="control-group">
+                    <label for="threshold-slider">Lazy Load Threshold (0.0 - 1.0)</label>
+                    <input type="range" id="threshold-slider" min="0" max="1" step="0.05" value="0.25">
+                    <div>Current Value: <span class="threshold-value" id="threshold-value">0.25</span></div>
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h2>📱 Device Presets</h2>
+                <div class="preset-buttons">
+                    <button class="btn" data-preset="mobile">Mobile (0.1)</button>
+                    <button class="btn" data-preset="tablet">Tablet (0.2)</button>
+                    <button class="btn active" data-preset="desktop">Desktop (0.25)</button>
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h2>🌐 Network Type</h2>
+                <div class="preset-buttons">
+                    <button class="btn secondary" data-network="slow">Slow (0.0)</button>
+                    <button class="btn secondary active" data-network="fast">Fast (0.3)</button>
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h2>📦 Resource Type Thresholds</h2>
+                <div class="resource-types">
+                    <div class="resource-type">
+                        <h3>Images</h3>
+                        <label for="imageThreshold">Threshold</label>
+                        <input type="range" id="imageThreshold" min="0" max="1" step="0.05" value="0.25">
+                    </div>
+                    <div class="resource-type">
+                        <h3>Videos</h3>
+                        <label for="videoThreshold">Threshold</label>
+                        <input type="range" id="videoThreshold" min="0" max="1" step="0.05" value="0.5">
+                    </div>
+                    <div class="resource-type">
+                        <h3>Backgrounds</h3>
+                        <label for="bgThreshold">Threshold</label>
+                        <input type="range" id="bgThreshold" min="0" max="1" step="0.05" value="0.3">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="info-panel">
+            <h3>ℹ️ How it works</h3>
+            <ul>
+                <li>Adjust the threshold slider to control when elements start loading</li>
+                <li>0.0 = Load immediately when element enters viewport</li>
+                <li>1.0 = Load only when element is fully visible in viewport</li>
+                <li>Device presets optimize threshold for different screen sizes</li>
+                <li>Network type settings adjust threshold based on connection speed</li>
+                <li>Scroll down to see lazy loading in action!</li>
+            </ul>
+        </div>
+
+        <div class="demo-area">
+            <h2>🚀 Lazy Load Demo Area</h2>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#667eea">
+                Lazy Load Item 1
+            </div>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#f093fb">
+                Lazy Load Item 2
+            </div>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#4facfe">
+                Lazy Load Item 3
+            </div>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#43e97b">
+                Lazy Load Item 4
+            </div>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#fa709a">
+                Lazy Load Item 5
+            </div>
+            <div class="demo-item lozad" data-src="#" data-placeholder-background="#fee140">
+                Lazy Load Item 6
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Import lozad from src directory
+        import lozad from '../src/lozad.js';
+
+        // Configuration variables
+        let currentThreshold = 0.25;
+        let observer;
+
+        // Initialize lozad with current threshold
+        function initLozad(threshold) {
+            if (observer) {
+                // Disconnect previous observer
+                observer.observer.disconnect();
+            }
+
+            observer = lozad('.lozad', {
+                threshold: threshold,
+                loaded: function(element) {
+                    element.classList.add('loaded');
+                    console.log('Element loaded with threshold:', threshold);
+                }
+            });
+
+            observer.observe();
+            console.log('Lozad initialized with threshold:', threshold);
+        }
+
+        // Update threshold display
+        function updateThresholdDisplay(value) {
+            document.getElementById('threshold-value').textContent = value.toFixed(2);
+        }
+
+        // Event listeners
+        document.getElementById('threshold-slider').addEventListener('input', function(e) {
+            currentThreshold = parseFloat(e.target.value);
+            updateThresholdDisplay(currentThreshold);
+            initLozad(currentThreshold);
+        });
+
+        // Device preset buttons
+        document.querySelectorAll('[data-preset]').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Remove active class from all buttons
+                document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+
+                const preset = this.dataset.preset;
+                let threshold;
+
+                switch(preset) {
+                    case 'mobile':
+                        threshold = 0.1;
+                        break;
+                    case 'tablet':
+                        threshold = 0.2;
+                        break;
+                    case 'desktop':
+                        threshold = 0.25;
+                        break;
+                }
+
+                currentThreshold = threshold;
+                document.getElementById('thresholdRange').value = threshold;
+                updateThresholdDisplay(threshold);
+                initLozad(threshold);
+            });
+        });
+
+        // Network type buttons
+        document.querySelectorAll('[data-network]').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Remove active class from all buttons
+                document.querySelectorAll('[data-network]').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+
+                const network = this.dataset.network;
+                let threshold;
+
+                switch(network) {
+                    case 'slow':
+                        threshold = 0.0;
+                        break;
+                    case 'fast':
+                        threshold = 0.3;
+                        break;
+                }
+
+                currentThreshold = threshold;
+                document.getElementById('thresholdRange').value = threshold;
+                updateThresholdDisplay(threshold);
+                initLozad(threshold);
+            });
+        });
+
+        // Resource type thresholds
+        document.getElementById('imageThreshold').addEventListener('input', function(e) {
+            console.log('Image threshold set to:', e.target.value);
+        });
+
+        document.getElementById('videoThreshold').addEventListener('input', function(e) {
+            console.log('Video threshold set to:', e.target.value);
+        });
+
+        document.getElementById('bgThreshold').addEventListener('input', function(e) {
+            console.log('Background threshold set to:', e.target.value);
+        });
+
+        // Initial initialization
+        initLozad(currentThreshold);
+    </script>
+</body>
+</html>
