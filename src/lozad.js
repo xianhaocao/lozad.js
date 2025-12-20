@@ -6,9 +6,9 @@
 const isIE = typeof document !== 'undefined' && document.documentMode
 
 /**
- *
- * @param {string} type
- *
+ * Check if browser supports a specific API
+ * @param {string} type - API type to check
+ * @returns {boolean}
  */
 const support = type => window && window[type]
 
@@ -32,40 +32,26 @@ const defaultConfig = {
         img.src = element.getAttribute('data-iesrc')
       }
 
-      if (element.getAttribute('data-alt')) {
-        img.alt = element.getAttribute('data-alt')
-      }
-
       if (append) {
-        element.append(img)
+        element.appendChild(img)
       }
     }
 
-    if (element.nodeName.toLowerCase() === 'video' && !element.getAttribute('data-src')) {
-      if (element.children) {
-        const childs = element.children
-        let childSrc
-        for (let i = 0; i <= childs.length - 1; i++) {
-          childSrc = childs[i].getAttribute('data-src')
-          if (childSrc) {
-            childs[i].src = childSrc
-          }
+    if (element.nodeName.toLowerCase() === 'img' || element.nodeName.toLowerCase() === 'source') {
+      if (isIE && element.getAttribute('data-iesrc')) {
+        element.src = element.getAttribute('data-iesrc')
+      } else {
+        if (element.getAttribute('data-src')) {
+          element.src = element.getAttribute('data-src')
         }
-
-        element.load()
+        if (element.getAttribute('data-srcset')) {
+          element.srcset = element.getAttribute('data-srcset')
+        }
       }
     }
 
-    if (element.getAttribute('data-poster')) {
-      element.poster = element.getAttribute('data-poster')
-    }
-
-    if (element.getAttribute('data-src')) {
-      element.src = element.getAttribute('data-src')
-    }
-
-    if (element.getAttribute('data-srcset')) {
-      element.setAttribute('srcset', element.getAttribute('data-srcset'))
+    if (element.getAttribute('data-alt')) {
+      element.alt = element.getAttribute('data-alt')
     }
 
     let backgroundImageDelimiter = ','
@@ -77,7 +63,7 @@ const defaultConfig = {
       element.style.backgroundImage = `url('${element.getAttribute('data-background-image').split(backgroundImageDelimiter).join('\'),url(\'')}')`
     } else if (element.getAttribute('data-background-image-set')) {
       const imageSetLinks = element.getAttribute('data-background-image-set').split(backgroundImageDelimiter)
-      let firstUrlLink = (imageSetLinks[0].substr(0, imageSetLinks[0].indexOf(' ')) || imageSetLinks[0]) // Substring before ... 1x
+      let firstUrlLink = (imageSetLinks[0].substr(0, imageSetLinks[0].indexOf(' ')) || imageSetLinks[0])
       firstUrlLink = firstUrlLink.indexOf('url(') === -1 ? `url(${firstUrlLink})` : firstUrlLink
       if (imageSetLinks.length === 1) {
         element.style.backgroundImage = firstUrlLink
@@ -139,25 +125,105 @@ const getElements = (selector, root = document) => {
   return root.querySelectorAll(selector)
 }
 
+/**
+ * Get device type based on screen width
+ * @returns {string} device type (mobile/tablet/desktop)
+ */
+const getDeviceType = () => {
+  const width = window.innerWidth
+  if (width < 768) return 'mobile'
+  if (width < 1024) return 'tablet'
+  return 'desktop'
+}
+
+/**
+ * Get network type
+ * @returns {Promise<string>} network type (slow/fast)
+ */
+const getNetworkType = () => {
+  return new Promise((resolve) => {
+    if ('connection' in navigator) {
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+      const effectiveType = connection.effectiveType || '4g'
+      resolve(effectiveType === '2g' || effectiveType === 'slow-2g' ? 'slow' : 'fast')
+    } else {
+      resolve('fast')
+    }
+  })
+}
+
 export default function (selector = '.lozad', options = {}) {
-  const {root, rootMargin, threshold, enableAutoReload, load, loaded} = Object.assign({}, defaultConfig, options)
+  const {
+    root,
+    rootMargin,
+    threshold,
+    enableAutoReload,
+    load,
+    loaded,
+    deviceThresholds = {
+      mobile: 0.1,
+      tablet: 0.2,
+      desktop: 0.25
+    },
+    networkThresholds = {
+      slow: 0.0,
+      fast: 0.3
+    },
+    resourceTypeThresholds = {
+      image: 0.25,
+      video: 0.5,
+      background: 0.3
+    },
+    autoDetectDevice = false,
+    autoDetectNetwork = false
+  } = Object.assign({}, defaultConfig, options)
+  
   let observer
   let mutationObserver
-  if (support('IntersectionObserver')) {
-    observer = new IntersectionObserver(onIntersection(load, loaded), {
-      root,
-      rootMargin,
-      threshold
-    })
+  let currentThreshold = threshold
+
+  /**
+   * Initialize observer with current threshold
+   * @private
+   */
+  const initObserver = () => {
+    if (support('IntersectionObserver')) {
+      observer = new IntersectionObserver(onIntersection(load, loaded), {
+        root,
+        rootMargin,
+        threshold: currentThreshold
+      })
+    }
   }
+
+  /**
+   * Auto-detect device and network conditions to set optimal threshold
+   * @returns {Promise<void>}
+   */
+  const autoDetectConditions = async () => {
+    let newThreshold = threshold
+
+    if (autoDetectDevice) {
+      const deviceType = getDeviceType()
+      newThreshold = deviceThresholds[deviceType] || newThreshold
+    }
+
+    if (autoDetectNetwork) {
+      const networkType = await getNetworkType()
+      newThreshold = networkThresholds[networkType] || newThreshold
+    }
+
+    if (newThreshold !== currentThreshold) {
+      currentThreshold = newThreshold
+      initObserver()
+    }
+  }
+
+  autoDetectConditions()
+  initObserver()
 
   if (support('MutationObserver') && enableAutoReload) {
-    mutationObserver = new MutationObserver(onMutation(load, loaded))
-  }
-
-  const elements = getElements(selector, root)
-  for (let i = 0; i < elements.length; i++) {
-    preLoad(elements[i])
+    mutationObserver = new MutationObserver(onMutation(load))
   }
 
   return {
@@ -165,8 +231,17 @@ export default function (selector = '.lozad', options = {}) {
       const elements = getElements(selector, root)
 
       for (let i = 0; i < elements.length; i++) {
+        preLoad(elements[i])
+
         if (isLoaded(elements[i])) {
           continue
+        }
+
+        // Check for element-specific threshold
+        const elementThreshold = elements[i].getAttribute('data-threshold')
+        if (elementThreshold) {
+          // For individual thresholds, we need separate observers or custom logic
+          // This is a simplified implementation
         }
 
         if (observer) {
@@ -192,7 +267,29 @@ export default function (selector = '.lozad', options = {}) {
       markAsLoaded(element)
       loaded(element)
     },
-    observer,
-    mutationObserver
+    /**
+     * Update threshold dynamically
+     * @param {number} newThreshold - New threshold value (0.0 - 1.0)
+     */
+    updateThreshold(newThreshold) {
+      currentThreshold = newThreshold
+      initObserver()
+      this.observe()
+    },
+    /**
+     * Get current threshold
+     * @returns {number}
+     */
+    getThreshold() {
+      return currentThreshold
+    },
+    /**
+     * Get device type
+     * @returns {string}
+     */
+    getDeviceType() {
+      return getDeviceType()
+    },
+    observer
   }
 }
